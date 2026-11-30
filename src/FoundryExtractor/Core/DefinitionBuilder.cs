@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace FactoryPlannerExtractor.Core;
+
+internal sealed record BuildResult(
+    DefinitionDocument Definition,
+    IReadOnlyList<SkippedRecipe> Skipped,
+    IReadOnlyList<IconFile> Icons,
+    int UnusedMachines
+);
+
+internal sealed record SkippedRecipe(string Identifier, string Name, string Reason);
+
+internal sealed record BuildOptions(string GameId, string VariantId, int Revision, string RateUnit);
+
+/// <summary>
+/// Maps the game's data onto the definition contract. Fluids become items, output chance is folded into the
+/// amount, and a building that crafts several families at different speeds becomes several machines.
+/// </summary>
+internal static class DefinitionBuilder {
+    public static BuildResult Build(GameData data, BuildOptions options, IconResolver icons) {
+        var tagNames = data.Tags.ToDictionary(tag => tag.Identifier, tag => tag.Name, StringComparer.Ordinal);
+        var itemInfos = data.Items
+            .Concat(data.Elements.Select(element => new ItemInfo(element.Identifier, element.Name, element.IconIdentifier, null)))
+            .ToDictionary(item => item.Identifier, item => item, StringComparer.Ordinal);
+        var placingItems = data.Items
+            .Where(item => item.BuildableObjectIdentifier is not null)
+            .GroupBy(item => item.BuildableObjectIdentifier!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+        var machines = BuildMachines(data.Buildings, placingItems, tagNames);
+        var itemSlugs = new SlugMap();
+        var recipeSlugs = new SlugMap();
+        var recipes = new List<RecipeDraft>();
+        var skipped = new List<SkippedRecipe>();
+
+        foreach (var recipe in data.Recipes.OrderBy(recipe => recipe.Identifier, StringComparer.Ordinal)) {
+            var machineIds = machines
+                .Where(machine => machine.Tags.Overlaps(recipe.Tags) || machine.FixedRecipes.Contains(recipe.Identifier))
+                .Select(machine => machine.Id)
+                .ToArray();
+
+            if (machineIds.Length == 0) {
+                skipped.Add(new SkippedRecipe(recipe.Identifier, recipe.Name, "no machine crafts it"));
+                continue;
+            }
+
+            var outputs = ToStacks(recipe.Outputs, itemSlugs, itemInfos);
+
+            if (outputs.Count == 0) {
+                skipped.Add(new SkippedRecipe(recipe.Identifier, recipe.Name, "no deterministic output"));
+                continue;
+            }
+
+            if (recipe.TimeMs <= 0) {
+                skipped.Add(new SkippedRecipe(recipe.Identifier, recipe.Name, "no crafting time"));
+                continue;
+            }
+
+            var id = recipeSlugs.Add(recipe.Identifier);
+
+            recipes.Add(new RecipeDraft(
+                id,
+                recipe.Name,
+                recipe.IconIdentifier,
+                machineIds,
+                Round(recipe.TimeMs / 1000.0),
+                ToStacks(recipe.Inputs, itemSlugs, itemInfos),
+                outputs
+            ));
+        }
+
+        var usedMachineIds = recipes.SelectMany(recipe => recipe.MachineIds).ToHashSet(StringComparer.Ordinal);
+        var usedItems = recipes
+            .SelectMany(recipe => recipe.Inputs.Concat(recipe.Outputs))
+            .Select(stack => stack.ItemId)
+            .ToHashSet(StringComparer.Ordinal);
+        var keptMachines = machines.Where(machine => usedMachineIds.Contains(machine.Id)).ToArray();
+        var itemsById = itemInfos.Keys
+            .Select(identifier => (Identifier: identifier, Id: itemSlugs.Find(identifier)))
+            .Where(pair => pair.Id is not null)
+            .ToDictionary(pair => pair.Id!, pair => itemInfos[pair.Identifier], StringComparer.Ordinal);
+
+        var definition = new DefinitionDocument(
+            1,
+            options.Revision,
+            new GameReference(options.GameId, data.Version, options.VariantId),
+            options.RateUnit,
+            usedItems
+                .Select(id => new ItemDefinition(id, itemsById[id].Name, icons.ForItem(id, itemsById[id].IconIdentifier)))
+                .OrderBy(item => item.Id, StringComparer.Ordinal)
+                .ToArray(),
+            keptMachines
+                .Select(machine => new MachineDefinition(
+                    machine.Id,
+                    machine.Name,
+                    icons.ForMachine(machine.Id, machine.IconIdentifier),
+                    machine.Speed
+                ))
+                .ToArray(),
+            recipes
+                .OrderBy(recipe => recipe.Id, StringComparer.Ordinal)
+                .Select(recipe => new RecipeDefinition(
+                    recipe.Id,
+                    recipe.Name,
+                    icons.ForRecipe(recipe.Id, recipe.IconIdentifier),
+                    recipe.MachineIds,
+                    recipe.Duration,
+                    recipe.Inputs,
+                    recipe.Outputs
+                ))
+                .ToArray()
+        );
+
+        return new BuildResult(definition, skipped, icons.Files, machines.Count - keptMachines.Length);
+    }
+
+    private static IReadOnlyList<MachineCandidate> BuildMachines(
+        IReadOnlyList<BuildingInfo> buildings,
+        IReadOnlyDictionary<string, ItemInfo> placingItems,
+        IReadOnlyDictionary<string, string> tagNames
+    ) {
+        var machines = new List<MachineCandidate>();
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var building in buildings) {
+            if (building.Families.Count == 0) {
+                continue;
+            }
+
+            var buildingId = Naming.Slug(building.Identifier);
+            var placingItem = placingItems.TryGetValue(building.Identifier, out var item) ? item : null;
+            var baseName = placingItem?.Name ?? building.Identifier;
+
+            var groups = building.Families
+                .GroupBy(family => family.Speed)
+                .Select(group => new {
+                    Speed = group.Key,
+                    Tags = group.Where(family => family.Kind != FamilyKind.Fixed)
+                        .Select(family => family.Tag)
+                        .Distinct(StringComparer.Ordinal)
+                        .OrderBy(tag => tag, StringComparer.Ordinal)
+                        .ToArray(),
+                    FixedRecipes = group.Where(family => family.Kind == FamilyKind.Fixed)
+                        .Select(family => family.Tag)
+                        .Distinct(StringComparer.Ordinal)
+                        .OrderBy(tag => tag, StringComparer.Ordinal)
+                        .ToArray(),
+                    IsPrimary = group.Any(family => family.Kind == FamilyKind.Producer)
+                })
+                .OrderByDescending(group => group.IsPrimary)
+                .ThenByDescending(group => group.Tags.Length)
+                .ThenBy(group => group.Speed)
+                .ToArray();
+
+            for (var index = 0; index < groups.Length; index++) {
+                var group = groups[index];
+                var isPrimary = index == 0;
+                var suffix = group.Tags.Length > 0 ? Naming.Slug(group.Tags[0]) : "fixed";
+                var id = UniqueId(isPrimary ? buildingId : $"{buildingId}-{suffix}");
+                var label = group.Tags.Length > 0
+                    ? string.Join(" + ", group.Tags.Select(tag => tagNames.TryGetValue(tag, out var name) ? name : tag))
+                    : "Fixed";
+                var name = isPrimary ? baseName : $"{baseName} ({label})";
+
+                machines.Add(new MachineCandidate(
+                    id,
+                    name,
+                    placingItem?.IconIdentifier,
+                    group.Speed,
+                    new HashSet<string>(group.Tags, StringComparer.Ordinal),
+                    new HashSet<string>(group.FixedRecipes, StringComparer.Ordinal)
+                ));
+            }
+        }
+
+        return machines;
+
+        string UniqueId(string candidate) {
+            var id = candidate;
+            var index = 2;
+
+            while (!usedIds.Add(id)) {
+                id = $"{candidate}-{index++}";
+            }
+
+            return id;
+        }
+    }
+
+    private static IReadOnlyList<StackDefinition> ToStacks(
+        IReadOnlyList<StackInfo> stacks,
+        SlugMap itemSlugs,
+        IReadOnlyDictionary<string, ItemInfo> itemInfos
+    ) {
+        var merged = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        foreach (var stack in stacks) {
+            if (!itemInfos.ContainsKey(stack.Identifier)) {
+                throw new InvalidDataException($"Recipe references unknown item '{stack.Identifier}'.");
+            }
+
+            var id = itemSlugs.Add(stack.Identifier);
+            merged[id] = (merged.TryGetValue(id, out var amount) ? amount : 0) + Round(stack.Amount * stack.Fraction);
+        }
+
+        return merged
+            .Where(entry => entry.Value > 0)
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .Select(entry => new StackDefinition(entry.Key, Round(entry.Value)))
+            .ToArray();
+    }
+
+    private static double Round(double value) => Math.Round(value, 6);
+
+    private sealed record RecipeDraft(
+        string Id,
+        string Name,
+        string? IconIdentifier,
+        IReadOnlyList<string> MachineIds,
+        double Duration,
+        IReadOnlyList<StackDefinition> Inputs,
+        IReadOnlyList<StackDefinition> Outputs
+    );
+
+    private sealed record MachineCandidate(
+        string Id,
+        string Name,
+        string? IconIdentifier,
+        double Speed,
+        HashSet<string> Tags,
+        HashSet<string> FixedRecipes
+    );
+}

@@ -1,0 +1,12 @@
+{
+  "identifier": "FactoryPlannerExtractor",
+  "displayName": "Factory Planner Extractor",
+  "description": "Exports items, machines, recipes, and icons for Factory Planner.",
+  "modType": "Client",
+  "thumbnail": "",
+  "assetBundles": [],
+  "assemblies": [
+    "FactoryPlannerExtractor.dll"
+  ],
+  "dependsOn": []
+}

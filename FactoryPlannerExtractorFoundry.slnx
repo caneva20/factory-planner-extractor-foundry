@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FoundryExtractor/FoundryExtractor.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FoundryExtractor.Tests/FoundryExtractor.Tests.csproj" />
+  </Folder>
+</Solution>
