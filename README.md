@@ -90,3 +90,7 @@ To publish a release, attach the zip: `gh release create <tag> out/FactoryPlanne
 - Output chance is multiplied into the amount.
 - Recipes no machine can craft, and recipes with no output, are skipped and logged.
 - IDs are lowercase slugs of the game's identifiers.
+
+## Credits
+
+`art/card.jpg` is cropped from `key_art_1.jpg` in the [FOUNDRY press kit](https://presskit.foundry-game.com/) by Channel 3 Entertainment, used under the press kit's permission. Factory Planner shows it on the FOUNDRY card.
