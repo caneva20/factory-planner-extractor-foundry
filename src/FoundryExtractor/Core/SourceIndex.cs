@@ -38,6 +38,8 @@ internal static class SourceIndex {
             throw new InvalidDataException($"'{path}' belongs to source '{root["id"]}', not '{sourceId}'.");
         }
 
+        root["extractor"] = new JsonObject { ["version"] = ExtractorInfo.Version };
+
         var variantNode = FindVariant(root, game.Id, version.Id, variant.Id)
             ?? AddVariant(root, game, version, variant);
 

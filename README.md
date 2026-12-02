@@ -58,6 +58,7 @@ foundry/<game version>/icons/<variant>/{items,machines,recipes}/<id>.png
 
 - `export-state.json` holds a stamp of the game build, language, variant, and every enabled mod's files. The mod exports again when the stamp changes or when the definition or its index entry is missing.
 - Each export replaces only its own game version and variant in `index.json` and raises `revision` when the definition changes.
+- Each export writes `extractor.version`, the release version from `src/FoundryExtractor/Core/ExtractorInfo.cs`, so Factory Planner can show when an update exists.
 - Names follow the game's display language.
 - The version is named `Update N (<game version>)` from a table in `src/FoundryExtractor/Core/GameVersions.cs`. A version the table does not list keeps its plain number. Add a row when a new update changes the version prefix.
 
@@ -72,7 +73,7 @@ scripts/package.sh                     # out/FactoryPlannerExtractor.zip
 dotnet test tests/FoundryExtractor.Tests   # runs without the game
 ```
 
-To publish a release, attach the zip: `gh release create <tag> out/FactoryPlannerExtractor.zip`.
+To publish a release, set `ExtractorInfo.Version` to the tag's version (without the `v`), build the zip, then attach it: `gh release create <tag> out/FactoryPlannerExtractor.zip`. Update the catalog `version` in Factory Planner's `default-source/index.json` afterwards.
 
 ### Mapping
 

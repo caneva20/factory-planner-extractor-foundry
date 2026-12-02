@@ -23,6 +23,7 @@ public sealed class ExporterTests : IDisposable {
 
         var index = (JsonObject) Json.Parse(File.ReadAllText(Index))!;
         Assert.Equal("test-source", index["id"]);
+        Assert.Equal(ExtractorInfo.Version, ((JsonObject) index["extractor"]!)["version"]);
         var entry = SourceIndex.FindEntry(Index, "foundry", "1.0.0.1", "vanilla");
         Assert.Equal(result.Sha256, entry!.Sha256);
     }
