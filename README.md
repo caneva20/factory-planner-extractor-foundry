@@ -8,7 +8,7 @@
 2. In Steam, right-click FOUNDRY, then choose **Manage**, then **Browse local files**.
 3. Open the `Mods` folder and extract the zip there. You should end up with `Mods/FactoryPlannerExtractor/FactoryPlannerExtractor.dll`.
 4. Start FOUNDRY and wait for the main menu. The mod exports the game data during startup.
-5. Open Factory Planner. FOUNDRY appears in the game list. If Factory Planner was already open, press **Reload** on the Sources page.
+5. Open Factory Planner. FOUNDRY appears in the game list.
 
 After a game update or a mod change, the mod exports again on the next FOUNDRY start.
 
