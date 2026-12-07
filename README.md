@@ -72,7 +72,7 @@ scripts/package.sh                     # out/FactoryPlannerExtractor.zip
 dotnet test tests/FoundryExtractor.Tests   # runs without the game
 ```
 
-To publish a release, set `ExtractorInfo.Version` to the tag's version (without the `v`), build the zip, then attach it: `gh release create <tag> out/FactoryPlannerExtractor.zip`. Update the catalog `version` in Factory Planner's `default-source/index.json` afterwards.
+To publish a release, move `Unreleased` in [CHANGELOG.md](CHANGELOG.md) under the new version, set `ExtractorInfo.Version` to the tag's version (without the `v`), build the zip, then attach it: `gh release create <tag> out/FactoryPlannerExtractor.zip --notes "$(scripts/release-notes.sh <tag>)"`. Update the catalog `version` in Factory Planner's `default-source/index.json` afterwards.
 
 ### Mapping
 

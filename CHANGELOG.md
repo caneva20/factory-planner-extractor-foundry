@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
+
+## [Unreleased]
+
+## [0.3.0] - 2026-12-07
+
+### Changed
+
+- Output chance is exported as `chance` instead of being multiplied into the amount. Definitions that use it list `outputChance` in `requiredFeatures`, so Factory Planner needs a version that supports it.
+
+## [0.2.0] - 2026-12-02
+
+### Added
+
+- `extractor.version` in the export index, so Factory Planner can show when an update exists.
+
+## [0.1.0] - 2026-11-30
+
+First release. Exports FOUNDRY items, machines, recipes, and icons for Factory Planner.
+
+[Unreleased]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/caneva20/factory-planner-extractor-foundry/releases/tag/v0.1.0
