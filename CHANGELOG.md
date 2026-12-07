@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- A building that crafts several recipe families at different speeds is one machine with a speed per family, instead of one machine per speed. Definitions that use it list `machineFamilySpeeds` in `requiredFeatures`, so Factory Planner needs a version that supports it.
+
 ## [0.3.0] - 2026-12-07
 
 ### Changed

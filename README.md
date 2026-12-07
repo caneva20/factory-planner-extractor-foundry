@@ -86,7 +86,7 @@ To publish a release, move `Unreleased` in [CHANGELOG.md](CHANGELOG.md) under th
 | `recipes[].machineIds` | Machines whose recipe tags intersect the recipe's tags, plus fixed-recipe producers |
 | `icon` | The game's icon, rendered to PNG and shrunk to fit 64 KiB |
 
-- A building becomes one machine per distinct craft speed.
+- A building is one machine. Its speed is the primary family's, and a family with another speed gets an entry in `familySpeeds`.
 - Output chance is written as `chance` and the file lists `outputChance` in `requiredFeatures`. Factory Planner plans with the expected amount. An input chance, or an item whose entries have different chances, is multiplied into the amount.
 - Recipes no machine can craft, and recipes with no output, are skipped and logged.
 - IDs are lowercase slugs of the game's identifiers.

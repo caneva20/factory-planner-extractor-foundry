@@ -40,6 +40,15 @@ internal static class DefinitionValidator {
             if (machine.Speed <= 0 || !IsFinite(machine.Speed)) {
                 throw new InvalidDataException($"Machine '{machine.Id}' speed must be positive.");
             }
+            foreach (var (family, speed) in machine.FamilySpeeds) {
+                RequireSlug(family, $"family of machine '{machine.Id}'");
+                if (speed <= 0 || !IsFinite(speed)) {
+                    throw new InvalidDataException($"Machine '{machine.Id}' family '{family}' speed must be positive.");
+                }
+                if (!definition.Recipes.Any(recipe => recipe.Families.Contains(family))) {
+                    throw new InvalidDataException($"Machine '{machine.Id}' family '{family}' is not used by any recipe.");
+                }
+            }
         }
 
         foreach (var recipe in definition.Recipes) {
@@ -54,10 +63,18 @@ internal static class DefinitionValidator {
             }
 
             Unique(recipe.MachineIds, $"machine of recipe '{recipe.Id}'");
+            Unique(recipe.Families, $"family of recipe '{recipe.Id}'");
 
             foreach (var machineId in recipe.MachineIds) {
                 if (!machineIds.Contains(machineId)) {
                     throw new InvalidDataException($"Recipe '{recipe.Id}' references unknown machine '{machineId}'.");
+                }
+                var machine = definition.Machines.First(candidate => candidate.Id == machineId);
+                var speeds = recipe.Families.Where(machine.FamilySpeeds.ContainsKey).Select(family => machine.FamilySpeeds[family]).Distinct();
+                if (speeds.Count() > 1) {
+                    throw new InvalidDataException(
+                        $"Recipe '{recipe.Id}' has several families with different speeds on machine '{machineId}'."
+                    );
                 }
             }
 

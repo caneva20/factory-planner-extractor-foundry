@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using FactoryPlannerExtractor.Core;
 
 namespace FactoryPlannerExtractor.Tests;
@@ -61,19 +64,61 @@ public sealed class DefinitionBuilderTests {
         Assert.Throws<InvalidOperationException>(() => Build(data));
     }
 
+    private static GameData SmelterWithTwoSpeeds() => Fixtures.Data() with {
+        Buildings = [new BuildingInfo("_base_smelter_bo", "Producer", [
+            new FamilyInfo(FamilyKind.Producer, "smelting", 1),
+            new FamilyInfo(FamilyKind.Producer, "hand", 2)
+        ])]
+    };
+
     [Fact]
-    public void SplitsABuildingIntoOneMachinePerCraftSpeed() {
+    public void KeepsABuildingWithSeveralCraftSpeedsAsOneMachine() {
+        var definition = Build(SmelterWithTwoSpeeds()).Definition;
+        var machine = Assert.Single(definition.Machines);
+
+        Assert.Equal("base-smelter-bo", machine.Id);
+        Assert.Equal("Smelter", machine.Name);
+        Assert.Equal(1, machine.Speed);
+        Assert.Equal(new Dictionary<string, double> { ["smelting"] = 1, ["hand"] = 2 }, machine.FamilySpeeds);
+        Assert.Equal(["smelting"], definition.Recipes.Single(recipe => recipe.Id == "base-iron-plate").Families);
+        Assert.Equal(["hand"], definition.Recipes.Single(recipe => recipe.Id == "base-hand-only").Families);
+    }
+
+    [Fact]
+    public void ListsFamilySpeedsAsARequiredFeatureOnlyWhenUsed() {
+        var with = System.Text.Encoding.UTF8.GetString(DefinitionJson.Serialize(Build(SmelterWithTwoSpeeds()).Definition));
+        var without = System.Text.Encoding.UTF8.GetString(DefinitionJson.Serialize(Build().Definition));
+
+        Assert.Contains("\"machineFamilySpeeds\"", with);
+        Assert.Contains("\"familySpeeds\"", with);
+        Assert.DoesNotContain("familySpeeds", without);
+        Assert.DoesNotContain("\"families\"", without);
+    }
+
+    [Fact]
+    public void GivesEachMachineTheSpeedOfTheFamilyItCrafts() {
         var data = Fixtures.Data() with {
-            Buildings = [new BuildingInfo("_base_smelter_bo", "Producer", [
-                new FamilyInfo(FamilyKind.Producer, "smelting", 1),
-                new FamilyInfo(FamilyKind.Producer, "hand", 2)
-            ])]
+            Recipes = [new RecipeInfo("_base_both", "Both", null, 1000, ["a", "b"], [], [new StackInfo("_base_iron_plate", 1, 1)])],
+            Buildings = [
+                new BuildingInfo("_base_x", "Producer", [new FamilyInfo(FamilyKind.Producer, "a", 2), new FamilyInfo(FamilyKind.Producer, "c", 1)]),
+                new BuildingInfo("_base_y", "Producer", [new FamilyInfo(FamilyKind.Producer, "b", 1.5), new FamilyInfo(FamilyKind.Producer, "c", 1)])
+            ]
         };
+        var definition = Build(data).Definition;
 
-        var machines = Build(data).Definition.Machines;
+        Assert.Equal(["a", "b"], Assert.Single(definition.Recipes).Families);
+        Assert.Equal(2, definition.Machines.Single(machine => machine.Id == "base-x").FamilySpeeds["a"]);
+        Assert.Equal(1.5, definition.Machines.Single(machine => machine.Id == "base-y").FamilySpeeds["b"]);
+    }
 
-        Assert.Equal(["base-smelter-bo", "base-smelter-bo-hand"], machines.Select(machine => machine.Id));
-        Assert.Equal("Smelter (hand)", machines[1].Name);
+    [Fact]
+    public void RefusesAMachineThatCraftsOneRecipeAtDifferentFamilySpeeds() {
+        var data = SmelterWithTwoSpeeds() with {
+            Recipes = [new RecipeInfo("_base_both", "Both", null, 1000, ["smelting", "hand"], [], [new StackInfo("_base_iron_plate", 1, 1)])]
+        };
+        var definition = Build(data).Definition;
+
+        Assert.Throws<InvalidDataException>(() => DefinitionValidator.Validate(definition, []));
     }
 
     [Fact]

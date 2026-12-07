@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -17,12 +18,19 @@ internal sealed record GameReference(string Id, string Version, string Variant);
 
 internal sealed record ItemDefinition(string Id, string Name, string? Icon);
 
-internal sealed record MachineDefinition(string Id, string Name, string? Icon, double Speed);
+internal sealed record MachineDefinition(
+    string Id,
+    string Name,
+    string? Icon,
+    double Speed,
+    IReadOnlyDictionary<string, double> FamilySpeeds
+);
 
 internal sealed record RecipeDefinition(
     string Id,
     string Name,
     string? Icon,
+    IReadOnlyList<string> Families,
     IReadOnlyList<string> MachineIds,
     double Duration,
     IReadOnlyList<StackDefinition> Inputs,
@@ -33,6 +41,7 @@ internal sealed record StackDefinition(string ItemId, double Amount, double Chan
 
 internal static class DefinitionJson {
     public const string OutputChanceFeature = "outputChance";
+    public const string FamilySpeedsFeature = "machineFamilySpeeds";
 
     public static byte[] Serialize(DefinitionDocument definition) => Json.ToBytes(WithFeatures(definition, new JsonObject {
         ["schemaVersion"] = definition.SchemaVersion,
@@ -44,11 +53,12 @@ internal static class DefinitionJson {
         },
         ["rateUnit"] = definition.RateUnit,
         ["items"] = definition.Items.Select(item => (object?) Named(item.Id, item.Name, item.Icon)).ToList(),
-        ["machines"] = definition.Machines.Select(machine => (object?) Named(machine.Id, machine.Name, machine.Icon, ("speed", machine.Speed))).ToList(),
+        ["machines"] = definition.Machines.Select(machine => (object?) Named(machine.Id, machine.Name, machine.Icon, ("speed", machine.Speed), ("familySpeeds", FamilySpeeds(machine)))).ToList(),
         ["recipes"] = definition.Recipes.Select(recipe => (object?) Named(
             recipe.Id,
             recipe.Name,
             recipe.Icon,
+            ("families", recipe.Families.Count == 0 ? null : recipe.Families.Cast<object?>().ToList()),
             ("machineIds", recipe.MachineIds.Cast<object?>().ToList()),
             ("duration", recipe.Duration),
             ("inputs", Stacks(recipe.Inputs)),
@@ -57,8 +67,18 @@ internal static class DefinitionJson {
     }));
 
     private static JsonObject WithFeatures(DefinitionDocument definition, JsonObject node) {
+        var features = new List<object?>();
+
         if (definition.Recipes.Any(recipe => recipe.Outputs.Any(stack => stack.Chance < 1))) {
-            node["requiredFeatures"] = new List<object?> { OutputChanceFeature };
+            features.Add(OutputChanceFeature);
+        }
+
+        if (definition.Machines.Any(machine => machine.FamilySpeeds.Count > 0)) {
+            features.Add(FamilySpeedsFeature);
+        }
+
+        if (features.Count > 0) {
+            node["requiredFeatures"] = features;
         }
 
         return node;
@@ -72,7 +92,23 @@ internal static class DefinitionJson {
         }
 
         foreach (var (key, value) in more) {
-            node[key] = value;
+            if (value is not null) {
+                node[key] = value;
+            }
+        }
+
+        return node;
+    }
+
+    private static JsonObject? FamilySpeeds(MachineDefinition machine) {
+        if (machine.FamilySpeeds.Count == 0) {
+            return null;
+        }
+
+        var node = new JsonObject();
+
+        foreach (var (family, speed) in machine.FamilySpeeds.OrderBy(entry => entry.Key, StringComparer.Ordinal)) {
+            node[family] = speed;
         }
 
         return node;
