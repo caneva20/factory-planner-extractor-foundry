@@ -29,10 +29,12 @@ internal sealed record RecipeDefinition(
     IReadOnlyList<StackDefinition> Outputs
 );
 
-internal sealed record StackDefinition(string ItemId, double Amount);
+internal sealed record StackDefinition(string ItemId, double Amount, double Chance = 1);
 
 internal static class DefinitionJson {
-    public static byte[] Serialize(DefinitionDocument definition) => Json.ToBytes(new JsonObject {
+    public const string OutputChanceFeature = "outputChance";
+
+    public static byte[] Serialize(DefinitionDocument definition) => Json.ToBytes(WithFeatures(definition, new JsonObject {
         ["schemaVersion"] = definition.SchemaVersion,
         ["revision"] = definition.Revision,
         ["game"] = new JsonObject {
@@ -52,7 +54,15 @@ internal static class DefinitionJson {
             ("inputs", Stacks(recipe.Inputs)),
             ("outputs", Stacks(recipe.Outputs))
         )).ToList()
-    });
+    }));
+
+    private static JsonObject WithFeatures(DefinitionDocument definition, JsonObject node) {
+        if (definition.Recipes.Any(recipe => recipe.Outputs.Any(stack => stack.Chance < 1))) {
+            node["requiredFeatures"] = new List<object?> { OutputChanceFeature };
+        }
+
+        return node;
+    }
 
     private static JsonObject Named(string id, string name, string? icon, params (string Key, object? Value)[] more) {
         var node = new JsonObject { ["id"] = id, ["name"] = name };
@@ -69,5 +79,15 @@ internal static class DefinitionJson {
     }
 
     private static List<object?> Stacks(IReadOnlyList<StackDefinition> stacks) =>
-        stacks.Select(stack => (object?) new JsonObject { ["itemId"] = stack.ItemId, ["amount"] = stack.Amount }).ToList();
+        stacks.Select(stack => (object?) Stack(stack)).ToList();
+
+    private static JsonObject Stack(StackDefinition stack) {
+        var node = new JsonObject { ["itemId"] = stack.ItemId, ["amount"] = stack.Amount };
+
+        if (stack.Chance < 1) {
+            node["chance"] = stack.Chance;
+        }
+
+        return node;
+    }
 }

@@ -65,6 +65,10 @@ internal static class DefinitionValidator {
                 throw new InvalidDataException($"Recipe '{recipe.Id}' has no output.");
             }
 
+            if (recipe.Inputs.Any(stack => stack.Chance != 1)) {
+                throw new InvalidDataException($"Recipe '{recipe.Id}' has an input with a chance.");
+            }
+
             foreach (var stack in recipe.Inputs.Concat(recipe.Outputs)) {
                 if (!itemIds.Contains(stack.ItemId)) {
                     throw new InvalidDataException($"Recipe '{recipe.Id}' references unknown item '{stack.ItemId}'.");
@@ -73,6 +77,12 @@ internal static class DefinitionValidator {
                 if (stack.Amount <= 0 || !IsFinite(stack.Amount)) {
                     throw new InvalidDataException(
                         $"Recipe '{recipe.Id}' amount for '{stack.ItemId}' must be positive."
+                    );
+                }
+
+                if (stack.Chance <= 0 || stack.Chance > 1 || !IsFinite(stack.Chance)) {
+                    throw new InvalidDataException(
+                        $"Recipe '{recipe.Id}' chance for '{stack.ItemId}' must be greater than 0 and at most 1."
                     );
                 }
             }

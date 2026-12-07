@@ -48,7 +48,7 @@ internal static class DefinitionBuilder {
                 continue;
             }
 
-            var outputs = ToStacks(recipe.Outputs, itemSlugs, itemInfos);
+            var outputs = ToStacks(recipe.Outputs, itemSlugs, itemInfos, keepChance: true);
 
             if (outputs.Count == 0) {
                 skipped.Add(new SkippedRecipe(recipe.Identifier, recipe.Name, "no deterministic output"));
@@ -68,7 +68,7 @@ internal static class DefinitionBuilder {
                 recipe.IconIdentifier,
                 machineIds,
                 Round(recipe.TimeMs / 1000.0),
-                ToStacks(recipe.Inputs, itemSlugs, itemInfos),
+                ToStacks(recipe.Inputs, itemSlugs, itemInfos, keepChance: false),
                 outputs
             ));
         }
@@ -194,9 +194,10 @@ internal static class DefinitionBuilder {
     private static IReadOnlyList<StackDefinition> ToStacks(
         IReadOnlyList<StackInfo> stacks,
         SlugMap itemSlugs,
-        IReadOnlyDictionary<string, ItemInfo> itemInfos
+        IReadOnlyDictionary<string, ItemInfo> itemInfos,
+        bool keepChance
     ) {
-        var merged = new Dictionary<string, double>(StringComparer.Ordinal);
+        var merged = new Dictionary<string, List<StackInfo>>(StringComparer.Ordinal);
 
         foreach (var stack in stacks) {
             if (!itemInfos.ContainsKey(stack.Identifier)) {
@@ -204,14 +205,33 @@ internal static class DefinitionBuilder {
             }
 
             var id = itemSlugs.Add(stack.Identifier);
-            merged[id] = (merged.TryGetValue(id, out var amount) ? amount : 0) + Round(stack.Amount * stack.Fraction);
+
+            if (!merged.TryGetValue(id, out var entries)) {
+                merged[id] = entries = [];
+            }
+
+            entries.Add(stack);
         }
 
         return merged
-            .Where(entry => entry.Value > 0)
+            .Where(entry => entry.Value.Any(stack => stack.Fraction > 0))
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .Select(entry => new StackDefinition(entry.Key, Round(entry.Value)))
+            .Select(entry => ToStack(entry.Key, entry.Value, keepChance))
             .ToArray();
+    }
+
+    /// <summary>
+    ///     Keeps the chance when every entry for the item shares it. Entries with different chances, and all inputs,
+    ///     fold into their expected amount.
+    /// </summary>
+    private static StackDefinition ToStack(string itemId, IReadOnlyList<StackInfo> entries, bool keepChance) {
+        var chance = entries[0].Fraction;
+
+        if (keepChance && chance < 1 && entries.All(entry => entry.Fraction == chance)) {
+            return new StackDefinition(itemId, Round(entries.Sum(entry => entry.Amount)), Round(chance));
+        }
+
+        return new StackDefinition(itemId, Round(entries.Sum(entry => entry.Amount * entry.Fraction)));
     }
 
     private static double Round(double value) => Math.Round(value, 6);

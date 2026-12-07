@@ -35,7 +35,6 @@ Changes apply at the next start.
 
 ## Known gaps
 
-- Chance is folded into the amount, so byproducts lose their probability ([Factory Planner #74](https://github.com/caneva20/factory-planner/issues/74)).
 - A machine has one speed ([#75](https://github.com/caneva20/factory-planner/issues/75)).
 
 ## Output
@@ -88,7 +87,7 @@ To publish a release, set `ExtractorInfo.Version` to the tag's version (without 
 | `icon` | The game's icon, rendered to PNG and shrunk to fit 64 KiB |
 
 - A building becomes one machine per distinct craft speed.
-- Output chance is multiplied into the amount.
+- Output chance is written as `chance` and the file lists `outputChance` in `requiredFeatures`. Factory Planner plans with the expected amount. An input chance, or an item whose entries have different chances, is multiplied into the amount.
 - Recipes no machine can craft, and recipes with no output, are skipped and logged.
 - IDs are lowercase slugs of the game's identifiers.
 
