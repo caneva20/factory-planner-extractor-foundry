@@ -16,15 +16,19 @@ internal sealed record DefinitionDocument(
 
 internal sealed record GameReference(string Id, string Version, string Variant);
 
-internal sealed record ItemDefinition(string Id, string Name, string? Icon);
+/// <summary>An item. A <c>Unit</c> makes it a power item.</summary>
+internal sealed record ItemDefinition(string Id, string Name, string? Icon, string? Unit = null);
 
 internal sealed record MachineDefinition(
     string Id,
     string Name,
     string? Icon,
     double Speed,
-    IReadOnlyDictionary<string, double> FamilySpeeds
+    IReadOnlyDictionary<string, double> FamilySpeeds,
+    MachinePower? Power = null
 );
+
+internal sealed record MachinePower(string ItemId, double Rate);
 
 internal sealed record RecipeDefinition(
     string Id,
@@ -42,6 +46,7 @@ internal sealed record StackDefinition(string ItemId, double Amount, double Chan
 internal static class DefinitionJson {
     public const string OutputChanceFeature = "outputChance";
     public const string FamilySpeedsFeature = "machineFamilySpeeds";
+    public const string PowerFeature = "power";
 
     public static byte[] Serialize(DefinitionDocument definition) => Json.ToBytes(WithFeatures(definition, new JsonObject {
         ["schemaVersion"] = definition.SchemaVersion,
@@ -52,8 +57,8 @@ internal static class DefinitionJson {
             ["variant"] = definition.Game.Variant
         },
         ["rateUnit"] = definition.RateUnit,
-        ["items"] = definition.Items.Select(item => (object?) Named(item.Id, item.Name, item.Icon)).ToList(),
-        ["machines"] = definition.Machines.Select(machine => (object?) Named(machine.Id, machine.Name, machine.Icon, ("speed", machine.Speed), ("familySpeeds", FamilySpeeds(machine)))).ToList(),
+        ["items"] = definition.Items.Select(item => (object?) Named(item.Id, item.Name, item.Icon, ("kind", item.Unit is null ? null : "power"), ("unit", item.Unit))).ToList(),
+        ["machines"] = definition.Machines.Select(machine => (object?) Named(machine.Id, machine.Name, machine.Icon, ("speed", machine.Speed), ("familySpeeds", FamilySpeeds(machine)), ("power", Power(machine)))).ToList(),
         ["recipes"] = definition.Recipes.Select(recipe => (object?) Named(
             recipe.Id,
             recipe.Name,
@@ -75,6 +80,10 @@ internal static class DefinitionJson {
 
         if (definition.Machines.Any(machine => machine.FamilySpeeds.Count > 0)) {
             features.Add(FamilySpeedsFeature);
+        }
+
+        if (definition.Machines.Any(machine => machine.Power is not null) || definition.Items.Any(item => item.Unit is not null)) {
+            features.Add(PowerFeature);
         }
 
         if (features.Count > 0) {
@@ -113,6 +122,9 @@ internal static class DefinitionJson {
 
         return node;
     }
+
+    private static JsonObject? Power(MachineDefinition machine) =>
+        machine.Power is { } power ? new JsonObject { ["itemId"] = power.ItemId, ["rate"] = power.Rate } : null;
 
     private static List<object?> Stacks(IReadOnlyList<StackDefinition> stacks) =>
         stacks.Select(stack => (object?) Stack(stack)).ToList();

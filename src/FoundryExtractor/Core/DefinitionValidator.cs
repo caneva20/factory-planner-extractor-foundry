@@ -32,10 +32,26 @@ internal static class DefinitionValidator {
 
         foreach (var item in definition.Items) {
             RequireName(item.Name, item.Id);
+
+            if (item.Unit is { } unit && unit.Trim().Length == 0) {
+                throw new InvalidDataException($"Power item '{item.Id}' has no unit.");
+            }
         }
+
+        var powerItemIds = definition.Items.Where(item => item.Unit is not null).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
 
         foreach (var machine in definition.Machines) {
             RequireName(machine.Name, machine.Id);
+
+            if (machine.Power is { } power) {
+                if (!powerItemIds.Contains(power.ItemId)) {
+                    throw new InvalidDataException($"Machine '{machine.Id}' power '{power.ItemId}' is not a power item.");
+                }
+
+                if (power.Rate <= 0 || !IsFinite(power.Rate)) {
+                    throw new InvalidDataException($"Machine '{machine.Id}' power rate must be positive.");
+                }
+            }
 
             if (machine.Speed <= 0 || !IsFinite(machine.Speed)) {
                 throw new InvalidDataException($"Machine '{machine.Id}' speed must be positive.");
@@ -80,6 +96,14 @@ internal static class DefinitionValidator {
 
             if (recipe.Outputs.Count == 0) {
                 throw new InvalidDataException($"Recipe '{recipe.Id}' has no output.");
+            }
+
+            var drawn = recipe.MachineIds
+                .Select(id => definition.Machines.First(machine => machine.Id == id).Power?.ItemId)
+                .OfType<string>();
+
+            if (recipe.Inputs.Any(stack => drawn.Contains(stack.ItemId))) {
+                throw new InvalidDataException($"Recipe '{recipe.Id}' lists the power item of its machine as an input.");
             }
 
             if (recipe.Inputs.Any(stack => stack.Chance != 1)) {

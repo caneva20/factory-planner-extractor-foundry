@@ -14,6 +14,8 @@ namespace FactoryPlannerExtractor.Game;
 /// own fields.
 /// </summary>
 internal static class GameDataReader {
+    private const double TicksPerSecond = 60;
+
     public static GameData Read(string version) {
         var items = Templates<ItemTemplate>()
             .Select(template => new ItemInfo(
@@ -32,8 +34,12 @@ internal static class GameDataReader {
             ))
             .ToArray();
 
-        var recipes = Templates<CraftingRecipe>().Select(ToRecipe).ToArray();
-        var buildings = Templates<BuildableObjectTemplate>().Select(ToBuilding).ToArray();
+        var templates = Templates<BuildableObjectTemplate>().ToArray();
+        var itemNames = items.ToDictionary(item => item.Identifier, item => item.Name, StringComparer.Ordinal);
+        var recipes = Templates<CraftingRecipe>().Select(ToRecipe)
+            .Concat(templates.Where(HasMiningRecipe).Select(template => ToMiningRecipe(template, itemNames)))
+            .ToArray();
+        var buildings = templates.Select(ToBuilding).ToArray();
         var tags = Templates<CraftingTag>()
             .Select(template => new CraftingTagInfo(template.identifier, Text(template.name) ?? template.identifier))
             .ToArray();
@@ -75,6 +81,32 @@ internal static class GameDataReader {
         return stacks;
     }
 
+    private static bool IsEndlessMiner(BuildableObjectTemplate building) => building.type.ToString() == "EndlessMiner";
+
+    private static bool HasMiningRecipe(BuildableObjectTemplate building) =>
+        IsEndlessMiner(building) && Text(building.endlessMiner_outputTemplateIdentifier) is not null && building.endlessMiner_ticksPerItem > 0;
+
+    private static string MiningRecipeIdentifier(BuildableObjectTemplate building) => building.identifier + "_mining";
+
+    /// <summary>An endless miner yields one item every <c>endlessMiner_ticksPerItem</c> ticks, with no input.</summary>
+    private static RecipeInfo ToMiningRecipe(BuildableObjectTemplate building, IReadOnlyDictionary<string, string> itemNames) {
+        var output = Text(building.endlessMiner_outputTemplateIdentifier)!;
+
+        if (!itemNames.TryGetValue(output, out var name)) {
+            throw new InvalidDataException($"Endless miner '{building.identifier}' mines unknown item '{output}'.");
+        }
+
+        return new RecipeInfo(
+            MiningRecipeIdentifier(building),
+            name,
+            null,
+            (int) Math.Round(building.endlessMiner_ticksPerItem * 1000.0 / TicksPerSecond),
+            Array.Empty<string>(),
+            Array.Empty<StackInfo>(),
+            new[] { new StackInfo(output, 1, 1) }
+        );
+    }
+
     private static BuildingInfo ToBuilding(BuildableObjectTemplate building) {
         var families = new List<FamilyInfo>();
         var type = building.type.ToString();
@@ -91,9 +123,12 @@ internal static class GameDataReader {
                 AddFamilies(families, FamilyKind.ModularProducer, building.modularProducer_recipeType_tags, Number(building.modularProducer_recipeTimeModifier_str));
                 AddFixedFamily(families, building.modularProducer_fixedCraftingRecipeIdentifier, Number(building.modularProducer_recipeTimeModifier_str));
                 break;
+            case "EndlessMiner" when HasMiningRecipe(building):
+                AddFixedFamily(families, MiningRecipeIdentifier(building), 1);
+                break;
         }
 
-        return new BuildingInfo(building.identifier, type, families);
+        return new BuildingInfo(building.identifier, type, families, Number(building.energyConsumptionKW_str) is > 0 and var powerKw ? powerKw : 0);
     }
 
     private static void AddFixedFamily(ICollection<FamilyInfo> families, string? recipeIdentifier, double? speed) {

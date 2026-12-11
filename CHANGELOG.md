@@ -4,6 +4,11 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- Machine power draw. Each machine that consumes power lists its maximum draw in watts of an `Electricity` item. Definitions that use it list `power` in `requiredFeatures`, so Factory Planner needs a version that supports it.
+- The Endless Miners, as machines with a recipe that has no inputs and yields one item per mining interval.
+
 ### Changed
 
 - A building that crafts several recipe families at different speeds is one machine with a speed per family, instead of one machine per speed. Definitions that use it list `machineFamilySpeeds` in `requiredFeatures`, so Factory Planner needs a version that supports it.

@@ -19,8 +19,13 @@ internal sealed record BuildOptions(string GameId, string VariantId, int Revisio
 /// <summary>
 /// Maps the game's data onto the definition contract. Fluids become items, output chance is folded into the
 /// amount, and a building that crafts several families at different speeds stays one machine with a speed per family.
+/// A building's power consumption becomes the draw of its machine, in watts of a single electricity item.
 /// </summary>
 internal static class DefinitionBuilder {
+    private const string PowerItemIdentifier = "electricity";
+    private const string PowerUnit = "W";
+    private const double WattsPerKilowatt = 1000;
+
     public static BuildResult Build(GameData data, BuildOptions options, IconResolver icons) {
         var itemInfos = data.Items
             .Concat(data.Elements.Select(element => new ItemInfo(element.Identifier, element.Name, element.IconIdentifier, null)))
@@ -79,6 +84,7 @@ internal static class DefinitionBuilder {
             .Select(stack => stack.ItemId)
             .ToHashSet(StringComparer.Ordinal);
         var keptMachines = machines.Where(machine => usedMachineIds.Contains(machine.Id)).ToArray();
+        var powerItemId = keptMachines.Any(machine => machine.PowerKw > 0) ? itemSlugs.Add(PowerItemIdentifier) : null;
         var itemsById = itemInfos.Keys
             .Select(identifier => (Identifier: identifier, Id: itemSlugs.Find(identifier)))
             .Where(pair => pair.Id is not null)
@@ -91,6 +97,7 @@ internal static class DefinitionBuilder {
             options.RateUnit,
             usedItems
                 .Select(id => new ItemDefinition(id, itemsById[id].Name, icons.ForItem(id, itemsById[id].IconIdentifier)))
+                .Concat(powerItemId is null ? [] : [new ItemDefinition(powerItemId, "Electricity", null, PowerUnit)])
                 .OrderBy(item => item.Id, StringComparer.Ordinal)
                 .ToArray(),
             keptMachines
@@ -99,7 +106,10 @@ internal static class DefinitionBuilder {
                     machine.Name,
                     icons.ForMachine(machine.Id, machine.IconIdentifier),
                     machine.Speed,
-                    machine.FamilySpeeds
+                    machine.FamilySpeeds,
+                    powerItemId is not null && machine.PowerKw > 0
+                        ? new MachinePower(powerItemId, Round(machine.PowerKw * WattsPerKilowatt))
+                        : null
                 ))
                 .ToArray(),
             recipes
@@ -158,7 +168,8 @@ internal static class DefinitionBuilder {
                 baseSpeed,
                 hasSeveralSpeeds ? speedsByFamily : new Dictionary<string, double>(),
                 new HashSet<string>(building.Families.Where(family => family.Kind != FamilyKind.Fixed).Select(family => family.Tag), StringComparer.Ordinal),
-                new HashSet<string>(building.Families.Where(family => family.Kind == FamilyKind.Fixed).Select(family => family.Tag), StringComparer.Ordinal)
+                new HashSet<string>(building.Families.Where(family => family.Kind == FamilyKind.Fixed).Select(family => family.Tag), StringComparer.Ordinal),
+                building.PowerKw
             ));
         }
 
@@ -186,7 +197,7 @@ internal static class DefinitionBuilder {
                 .Concat(machine.FixedRecipes.Contains(recipe.Identifier) ? [$"fixed-{Naming.Slug(recipe.Identifier)}"] : []))
             .Where(family => crafting.Any(machine => machine.FamilySpeeds.ContainsKey(family)))
             .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
+            .OrderBy(family => family, StringComparer.Ordinal)
             .ToArray();
 
     private static IReadOnlyList<StackDefinition> ToStacks(
@@ -252,6 +263,7 @@ internal static class DefinitionBuilder {
         double Speed,
         IReadOnlyDictionary<string, double> FamilySpeeds,
         HashSet<string> Tags,
-        HashSet<string> FixedRecipes
+        HashSet<string> FixedRecipes,
+        double PowerKw
     );
 }

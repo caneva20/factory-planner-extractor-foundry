@@ -35,7 +35,10 @@ Changes apply at the next start.
 
 ## Known gaps
 
-- A machine has one speed ([#75](https://github.com/caneva20/factory-planner/issues/75)).
+- Power generation is not exported. Generator output depends on fuel managers and residuals that the templates do not describe as recipes.
+- Xeno Power Cores, which speed up Endless Miners, are not exported as modules. The game computes their effect in native code, and the power draw they add is not in the templates.
+- Other miners, pumps, and the fracking tower depend on the world's deposits, so they are not exported.
+- FOUNDRY has no machine clock, so `machineClock` is never used.
 
 ## Output
 
@@ -79,15 +82,17 @@ To publish a release, move `Unreleased` in [CHANGELOG.md](CHANGELOG.md) under th
 | Definition | Source |
 |---|---|
 | `items` | `ItemTemplate` and `ElementTemplate`, so fluids are items |
-| `machines` | `BuildableObjectTemplate` of type `Producer`, `AutoProducer`, or `ModularEntityProducer` |
+| `machines` | `BuildableObjectTemplate` of type `Producer`, `AutoProducer`, `ModularEntityProducer`, or `EndlessMiner` |
 | `machines[].speed` | The type's recipe time modifier |
+| `machines[].power` | `energyConsumptionKW`, the game's maximum consumption, in watts of the `electricity` power item (unit `W`) |
 | `machines[].name` | The item that places the building |
-| `recipes` | `CraftingRecipe`, with `timeMs / 1000` as `duration` |
+| `recipes` | `CraftingRecipe`, with `timeMs / 1000` as `duration`, plus one input-less recipe per Endless Miner (`endlessMiner_ticksPerItem / 60` seconds for one `endlessMiner_outputTemplateIdentifier`) |
 | `recipes[].machineIds` | Machines whose recipe tags intersect the recipe's tags, plus fixed-recipe producers |
 | `icon` | The game's icon, rendered to PNG and shrunk to fit 64 KiB |
 
 - A building is one machine. Its speed is the primary family's, and a family with another speed gets an entry in `familySpeeds`.
 - Output chance is written as `chance` and the file lists `outputChance` in `requiredFeatures`. Factory Planner plans with the expected amount. An input chance, or an item whose entries have different chances, is multiplied into the amount.
+- The file lists `power` in `requiredFeatures` when a machine draws power. Buildings that draw 0 kW have no `power`.
 - Recipes no machine can craft, and recipes with no output, are skipped and logged.
 - IDs are lowercase slugs of the game's identifiers.
 

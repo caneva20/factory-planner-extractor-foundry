@@ -38,6 +38,7 @@ internal enum FamilyKind {
     Fixed
 }
 
-internal sealed record BuildingInfo(string Identifier, string Type, IReadOnlyList<FamilyInfo> Families);
+/// <summary>A building that crafts recipes. <c>PowerKw</c> is its maximum power consumption, 0 when it draws none.</summary>
+internal sealed record BuildingInfo(string Identifier, string Type, IReadOnlyList<FamilyInfo> Families, double PowerKw = 0);
 
 internal sealed record CraftingTagInfo(string Identifier, string Name);

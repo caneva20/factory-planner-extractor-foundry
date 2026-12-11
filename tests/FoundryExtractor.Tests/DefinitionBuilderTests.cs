@@ -148,4 +148,69 @@ public sealed class DefinitionBuilderTests {
         Assert.Contains("\"chance\"", withChance);
         Assert.DoesNotContain("requiredFeatures", without);
     }
+
+    private static GameData PoweredSmelter() => Fixtures.Data() with {
+        Buildings = [new BuildingInfo("_base_smelter_bo", "Producer", [new FamilyInfo(FamilyKind.Producer, "smelting", 1)], 150)]
+    };
+
+    [Fact]
+    public void ExportsMachinePowerDrawInWattsOfAnElectricityItem() {
+        var result = Build(PoweredSmelter());
+        var definition = result.Definition;
+        var electricity = definition.Items.Single(item => item.Unit is not null);
+
+        Assert.Equal(new ItemDefinition("electricity", "Electricity", null, "W"), electricity);
+        Assert.Equal(new MachinePower("electricity", 150000), Assert.Single(definition.Machines).Power);
+        Assert.DoesNotContain(definition.Recipes.SelectMany(recipe => recipe.Inputs.Concat(recipe.Outputs)), stack => stack.ItemId == "electricity");
+        DefinitionValidator.Validate(definition, result.Icons);
+    }
+
+    [Fact]
+    public void ListsPowerAsARequiredFeatureOnlyWhenAMachineDrawsIt() {
+        var with = System.Text.Encoding.UTF8.GetString(DefinitionJson.Serialize(Build(PoweredSmelter()).Definition));
+        var without = System.Text.Encoding.UTF8.GetString(DefinitionJson.Serialize(Build().Definition));
+
+        Assert.Contains("\"power\"", with);
+        Assert.Contains("\"kind\":\"power\"", with.Replace(" ", ""));
+        Assert.DoesNotContain("electricity", without);
+        Assert.DoesNotContain("\"power\"", without);
+    }
+
+    [Fact]
+    public void ExportsNoPowerItemWhenNoKeptMachineDrawsPower() {
+        var data = PoweredSmelter() with {
+            Buildings = [new BuildingInfo("_base_smelter_bo", "Producer", [new FamilyInfo(FamilyKind.Producer, "smelting", 1)], 0)]
+        };
+
+        var definition = Build(data).Definition;
+
+        Assert.All(definition.Items, item => Assert.Null(item.Unit));
+        Assert.Null(Assert.Single(definition.Machines).Power);
+    }
+
+    [Fact]
+    public void RefusesARecipeThatListsItsMachinesPowerItemAsAnInput() {
+        var definition = Build(PoweredSmelter()).Definition;
+        var broken = definition with {
+            Recipes = [definition.Recipes[0] with { Inputs = [new StackDefinition("electricity", 1)] }]
+        };
+
+        Assert.Throws<InvalidDataException>(() => DefinitionValidator.Validate(broken, []));
+    }
+
+    [Fact]
+    public void KeepsAnInputlessFixedRecipeAsAnExtractor() {
+        var data = Fixtures.Data() with {
+            Recipes = [new RecipeInfo("_base_miner_mining", "Iron Ore", null, 6000, [], [], [new StackInfo("_base_iron_ore", 1, 1)])],
+            Buildings = [new BuildingInfo("_base_smelter_bo", "EndlessMiner", [new FamilyInfo(FamilyKind.Fixed, "_base_miner_mining", 1)], 500)]
+        };
+
+        var definition = Build(data).Definition;
+        var recipe = Assert.Single(definition.Recipes);
+
+        Assert.Empty(recipe.Inputs);
+        Assert.Equal(6, recipe.Duration);
+        Assert.Equal(["base-smelter-bo"], recipe.MachineIds);
+        Assert.Equal(500000, Assert.Single(definition.Machines).Power!.Rate);
+    }
 }
