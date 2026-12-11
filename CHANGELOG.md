@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Added
 
 - Machine power draw. Each machine that consumes power lists its maximum draw in watts of an `Electricity` item. Definitions that use it list `power` in `requiredFeatures`, so Factory Planner needs a version that supports it.
@@ -29,7 +31,8 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 
 First release. Exports FOUNDRY items, machines, recipes, and icons for Factory Planner.
 
-[Unreleased]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/caneva20/factory-planner-extractor-foundry/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/caneva20/factory-planner-extractor-foundry/releases/tag/v0.1.0
